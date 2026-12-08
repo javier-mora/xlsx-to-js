@@ -86,8 +86,9 @@ Notes:
 **Limitations**
 - **No Calc Engine:** formulas are not evaluated; cell `.formula` is exposed, `.value` retains the stored value and `.formattedValue` supplies formatted display text.
 - **Styles Fidelity:** border variants and distributed/justify vertical alignment may not fully match Excel. With `styles: true`, cells retain their raw `value`, `numberFormat`, and a separate `formattedValue` used by both HTML renderers. Built-in and custom percentages, currency, decimals, grouping, dates (1900/1904), times, and scientific notation are supported, including saved pivot-result cells. Fractions and complex masks fall back to the raw value; formats stored only in pivot definitions are not interpreted.
+- **Charts:** enable `drawings: true` to render embedded Excel charts as self-contained SVG in `toHTML` and `toHTMLSheet`. Supports columns/bars (clustered and stacked), lines, areas, pie, doughnut, and scatter, using cached chart data or worksheet references when caches are absent. Titles, legends, series RGB colors, and drawing anchors are retained. Combination charts, 3D charts, and other unsupported types show a placeholder. Excel-specific axis settings and advanced styling are not reproduced.
 
-Regression checks: `npm test` and `node --test tests/numberFormats.test.mjs`.
+Regression checks: `npm test`, `node --test tests/numberFormats.test.mjs`, and `node tests/run-browser.mjs`. The browser check uses Microsoft Edge on Windows; set `BROWSER_EXE` to another Chromium executable if needed.
 - **Themes/Tint:** theme shade/tint handled pragmáticamente; minor color differences possible versus desktop Excel.
 - **Fonts/MDW:** column width conversion depends on runtime font metrics; small pixel drifts may occur across platforms.
 - **Drawings Coverage:** connectors, grouped shapes, rotations, and complex effects are not fully rendered.

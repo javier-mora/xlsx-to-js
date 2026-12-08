@@ -23,7 +23,7 @@ export interface DrawingPosition {
     to: Position, 
 }
 
-export type DrawingObjectType = 'image' | 'shape' | 'connector' | 'textbox' | 'group' | 'unknown';
+export type DrawingObjectType = 'image' | 'shape' | 'connector' | 'textbox' | 'group' | 'chart' | 'unknown';
 
 export interface Drawing {
     /** Specifies a unique identifier for the current DrawingML object. */
@@ -48,6 +48,8 @@ export interface Drawing {
     absEMU?: { x: number; y: number };
     /** Specific properties by type */
     properties?: Record<string, any>;
+    chart?: import('./chart').Chart;
+    chartTarget?: string;
 }
 
 export interface DrawingFile {

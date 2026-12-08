@@ -39,7 +39,8 @@ export const parseDrawingXml = (drawingStr: string, relStr: string, media: Media
                 'xdr:pic': 'image',
                 'xdr:sp': 'shape',
                 'xdr:cxnSp': 'connector',
-                'xdr:grpSp': 'group'
+                'xdr:grpSp': 'group',
+                'xdr:graphicFrame': 'chart'
             };
 
             let drawingType: DrawingObjectType = 'unknown';
@@ -127,6 +128,8 @@ export const parseDrawingXml = (drawingStr: string, relStr: string, media: Media
             }
 
             const properties = extractPropertiesByType(drawingType, containerElement, themes);
+            const chartElement = anchor.getElementsByTagNameNS('*', 'chart')[0];
+            const chartId = chartElement?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') || chartElement?.getAttribute('r:id');
 
             drawings.push({
                 id,
@@ -139,6 +142,7 @@ export const parseDrawingXml = (drawingStr: string, relStr: string, media: Media
                 sizeEMU,
                 absEMU,
                 properties,
+                chartTarget: drawingType === 'chart' ? rels.find(r => r.id === chartId)?.uri : undefined,
                 position,
             });
         });

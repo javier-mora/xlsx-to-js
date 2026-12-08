@@ -8,6 +8,7 @@ import { parseWorksheetXml } from "./core/worksheet";
 import { DrawingFile, MediaFile } from "./core/drawing/types";
 import { getColumnIndex } from "./core/utils";
 import { parseDrawingXml } from "./core/drawing";
+import { parseChartXml, renderChart, resolveChartReferences } from "./core/drawing/chart";
 
 export class XlsxParser {
     
@@ -17,173 +18,7 @@ export class XlsxParser {
      * Returns a self-contained HTML snippet (with minimal inline styles).
      */
     toHTML(workbook: Workbook): string {
-        const colToName = (n: number): string => {
-            let s = '';
-            while (n > 0) {
-                const m = (n - 1) % 26;
-                s = String.fromCharCode(65 + m) + s;
-                n = Math.floor((n - 1) / 26);
-            }
-            return s;
-        };
-
-        const getEndFromDimension = (dimension: string): { rows: number, cols: number } => {
-            if (!dimension) return { rows: 0, cols: 0 };
-            const endRef = dimension.includes(':') ? dimension.split(':')[1] : dimension;
-            const colLetters = (endRef.match(/[A-Z]+/) || ['A'])[0];
-            const rowNum = parseInt((endRef.match(/\d+/) || ['0'])[0], 10) || 0;
-            return { rows: rowNum, cols: getColumnIndex(colLetters) };
-        };
-
-        const escapeHtml = (value: string): string => {
-            return value
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-        };
-
-        const styles = `
-<style>
-/* Container */
-.xlwb { font-family: Arial, sans-serif; color: #222; }
-.xl-sheet { margin: 12px 0; }
-.xl-name { font-weight: 600; margin: 6px 0; }
-
-/* Grid */
-.xl { border-collapse: collapse; table-layout: fixed; border: 1px solid #d0d7de; }
-.xl thead th { position: sticky; top: 0; background: #f6f8fa; z-index: 1; }
-.xl th.xl-row { position: sticky; left: 0; background: #f6f8fa; z-index: 1; }
-.xl th, .xl td { border: 1px solid #d0d7de; padding: 0; white-space: pre; box-sizing: border-box; }
-.xl td, .xl th { overflow: visible; }
-.xl th { text-align: center; font-weight: 600; font-size: 12px; color: #57606a; }
-.xl td { background: #fff; font-size: 13px; }
-.xl .xl-corner { background: #f6f8fa; }
-.xl .xl-col { }
-.xl th.xl-row { }
-</style>`;
-
-        let html = `<div class="xlwb">${styles}`;
-
-        for (const sheet of workbook.workSheets) {
-            const { rows, cols } = getEndFromDimension(sheet.dimention);
-            if (rows === 0 || cols === 0) {
-                html += `<div class="xl-sheet"><div class="xl-name">${escapeHtml(sheet.name)}</div><div>(hoja vacía)</div></div>`;
-                continue;
-            }
-
-            // Build merge maps
-            const mergeTopLeft = new Map<string, { rowspan: number; colspan: number }>();
-            const coveredCells = new Set<string>();
-            for (const range of sheet.mergeCells) {
-                const [start, end] = range.split(':');
-                const sCol = (start.match(/[A-Z]+/) || ['A'])[0];
-                const sRow = parseInt((start.match(/\d+/) || ['1'])[0], 10);
-                const eCol = (end.match(/[A-Z]+/) || ['A'])[0];
-                const eRow = parseInt((end.match(/\d+/) || ['1'])[0], 10);
-
-                const cStart = getColumnIndex(sCol);
-                const cEnd = getColumnIndex(eCol);
-                const colspan = Math.max(1, cEnd - cStart + 1);
-                const rowspan = Math.max(1, eRow - sRow + 1);
-
-                mergeTopLeft.set(`${sCol}${sRow}`, { rowspan, colspan });
-                for (let r = sRow; r <= eRow; r++) {
-                    for (let c = cStart; c <= cEnd; c++) {
-                        const ref = `${colToName(c)}${r}`;
-                        if (ref !== `${sCol}${sRow}`) coveredCells.add(ref);
-                    }
-                }
-            }
-
-            // Render sheet
-            html += `<div class="xl-sheet">`;
-            html += `<div class="xl-name">${escapeHtml(sheet.name)}</div>`;
-            html += `<table class="xl">`;
-
-            // Header row with column letters
-            html += `<thead><tr>`;
-            html += `<th class="xl-corner"></th>`;
-            for (let c = 1; c <= cols; c++) {
-                html += `<th class="xl-col">${colToName(c)}</th>`;
-            }
-            html += `</tr></thead>`;
-
-            // Body with row numbers and cells
-            html += `<tbody>`;
-            const cssBorder = (style: string, color: string): string => {
-                if (!style) return '';
-                const map: Record<string, string> = {
-                    hair: '1px solid',
-                    thin: '1px solid',
-                    dotted: '1px dotted',
-                    dashed: '1px dashed',
-                    dashDot: '1px dashed',
-                    dashDotDot: '1px dashed',
-                    medium: '2px solid',
-                    mediumDashed: '2px dashed',
-                    mediumDashDot: '2px dashed',
-                    mediumDashDotDot: '2px dashed',
-                    thick: '3px solid',
-                    double: '3px double',
-                    slantDashDot: '2px dashed',
-                };
-                const widthStyle = map[style] || '1px solid';
-                return `${widthStyle} ${color || '#000'}`;
-            };
-
-            for (let r = 1; r <= rows; r++) {
-                html += `<tr>`;
-                html += `<th class="xl-row">${r}</th>`;
-                for (let c = 1; c <= cols; c++) {
-                    const ref = `${colToName(c)}${r}`;
-                    if (coveredCells.has(ref)) continue; // skip cells covered by a merge
-
-                    const cell = sheet.data[r - 1]?.[c - 1] as any | undefined;
-                    const merge = mergeTopLeft.get(ref);
-
-                    const attrs: string[] = [];
-                    if (merge) {
-                        if (merge.rowspan > 1) attrs.push(`rowspan="${merge.rowspan}"`);
-                        if (merge.colspan > 1) attrs.push(`colspan="${merge.colspan}"`);
-                    }
-
-                    let inlineStyle = '';
-                    const st = cell?.style;
-                    if (st) {
-                        if (st.hAlign) inlineStyle += `text-align:${st.hAlign};`;
-                        if (st.vAlign) inlineStyle += `vertical-align:${st.vAlign};`;
-                        inlineStyle += st.wrapText ? 'white-space:pre-wrap;' : 'white-space:pre;';
-                        if (st.fontName) inlineStyle += `font-family:${st.fontName};`;
-                        if (st.fontSize) inlineStyle += `font-size:${st.fontSize}px;`;
-                        if (st.bold) inlineStyle += 'font-weight:bold;';
-                        if (st.italic) inlineStyle += 'font-style:italic;';
-                        if (st.fontColor) inlineStyle += `color:${st.fontColor};`;
-                        // Prefer foreground color for solid fills, fallback to bgColor
-                        if (st.fgColor) inlineStyle += `background-color:${st.fgColor};`;
-                        else if (st.bgColor) inlineStyle += `background-color:${st.bgColor};`;
-                        // Borders
-                        if (st.border) {
-                            if (st.border.top?.style) inlineStyle += `border-top:${cssBorder(st.border.top.style, st.border.top.color)};`;
-                            if (st.border.right?.style) inlineStyle += `border-right:${cssBorder(st.border.right.style, st.border.right.color)};`;
-                            if (st.border.bottom?.style) inlineStyle += `border-bottom:${cssBorder(st.border.bottom.style, st.border.bottom.color)};`;
-                            if (st.border.left?.style) inlineStyle += `border-left:${cssBorder(st.border.left.style, st.border.left.color)};`;
-                        }
-                    }
-
-                    const display = cell?.formattedValue ?? cell?.value ?? '';
-                    html += `<td class="xl-cell"${attrs.length ? ' ' + attrs.join(' ') : ''}${inlineStyle ? ` style="${inlineStyle}"` : ''}>${escapeHtml(String(display))}</td>`;
-                }
-                html += `</tr>`;
-            }
-            html += `</tbody>`;
-            html += `</table>`;
-            html += `</div>`; // .xl-sheet
-        }
-
-        html += `</div>`; // .xlwb
-        return html;
+        return workbook.workSheets.map((_, index) => this.toHTMLSheet(workbook, index)).join('');
     }
 
     /**
@@ -246,7 +81,7 @@ export class XlsxParser {
         let nCols = cols;
         let html = `<div class=\"xlwb\">${styles}`;
 
-        if (rows === 0 || cols === 0) {
+        if ((rows === 0 || cols === 0) && !sheet.drawings.length) {
             html += `<div class=\"xl-sheet\"><div class=\"xl-name\">${escapeHtml(sheet.name)}</div><div>(hoja vacía)</div></div>`;
             html += `</div>`;
             return html;
@@ -356,12 +191,12 @@ export class XlsxParser {
         const EMU_PER_PX = 9525;
         const sumColsPx = (count: number): number => {
             let s = 0;
-            for (let i = 1; i <= count; i++) s += (colWidthsPx[i] || defaultColPx);
+            for (let i = 1; i <= count; i++) s += (colWidthsPx[i] ?? defaultColPx);
             return s + count * BORDER_W;
         };
         const sumRowsPx = (count: number): number => {
             let s = 0;
-            for (let i = 1; i <= count; i++) s += (rowHeightsPx[i] || rowHeightPtToPx(findRowHeightUnits(i)));
+            for (let i = 1; i <= count; i++) s += (rowHeightsPx[i] ?? rowHeightPtToPx(findRowHeightUnits(i)));
             return s + count * BORDER_W;
         };
         const defaultRowPx = rowHeightPtToPx(sheet.defaultRowHeight || 15);
@@ -370,11 +205,15 @@ export class XlsxParser {
                 const from = d.position.from;
                 const to = d.position.to;
                 let leftPx = 0;
-                for (let c = 1; c <= from.col; c++) leftPx += (colWidthsPx[c] || defaultColPx);
+                for (let c = 1; c <= from.col; c++) leftPx += (colWidthsPx[c] ?? defaultColPx);
                 leftPx += from.col * BORDER_W + Math.floor((from.colOff || 0) / EMU_PER_PX);
                 let topPx = 0;
-                for (let r = 1; r <= from.row; r++) topPx += (rowHeightsPx[r] || defaultRowPx);
+                for (let r = 1; r <= from.row; r++) topPx += (rowHeightsPx[r] ?? defaultRowPx);
                 topPx += from.row * BORDER_W + Math.floor((from.rowOff || 0) / EMU_PER_PX);
+                if (d.anchorType === 'absolute' && d.absEMU) {
+                    leftPx = Math.floor(d.absEMU.x / EMU_PER_PX);
+                    topPx = Math.floor(d.absEMU.y / EMU_PER_PX);
+                }
                 let widthPx = 0;
                 let heightPx = 0;
                 if (d.sizeEMU) {
@@ -382,14 +221,16 @@ export class XlsxParser {
                     heightPx = Math.max(1, Math.floor(d.sizeEMU.cy / EMU_PER_PX));
                 } else {
                     if (to.col > from.col) {
-                        for (let c = from.col + 1; c <= to.col; c++) widthPx += (colWidthsPx[c] || defaultColPx);
+                        for (let c = from.col + 1; c <= to.col; c++) widthPx += (colWidthsPx[c] ?? defaultColPx);
                         widthPx += (to.col - from.col) * BORDER_W;
+                        widthPx += Math.floor(((to.colOff || 0) - (from.colOff || 0)) / EMU_PER_PX);
                     } else if (to.col === from.col) {
                         widthPx = Math.floor(((to.colOff || 0) - (from.colOff || 0)) / EMU_PER_PX);
                     }
                     if (to.row > from.row) {
-                        for (let r = from.row + 1; r <= to.row; r++) heightPx += (rowHeightsPx[r] || defaultRowPx);
+                        for (let r = from.row + 1; r <= to.row; r++) heightPx += (rowHeightsPx[r] ?? defaultRowPx);
                         heightPx += (to.row - from.row) * BORDER_W;
+                        heightPx += Math.floor(((to.rowOff || 0) - (from.rowOff || 0)) / EMU_PER_PX);
                     } else if (to.row === from.row) {
                         heightPx = Math.floor(((to.rowOff || 0) - (from.rowOff || 0)) / EMU_PER_PX);
                     }
@@ -499,7 +340,7 @@ export class XlsxParser {
         // Drawings overlay (images, shapes, textboxes)
         const HEAD_W = 36; // row header width (matches .xl .xl-corner)
         const HEAD_H = 28; // header row height (approx.)
-        const drawings = sheet.drawings.filter(d => (d.type === 'image' || d.type === 'shape' || d.type === 'textbox'));
+        const drawings = sheet.drawings.filter(d => (d.type === 'image' || d.type === 'shape' || d.type === 'textbox' || d.type === 'chart'));
         if (drawings.length > 0) {
             html += `<div class=\"xl-abs\">`;
             const computeRect = (d: any) => {
@@ -527,12 +368,14 @@ export class XlsxParser {
                     if (to.col > from.col) {
                         for (let c = from.col + 1; c <= to.col; c++) width += colWidthsPx[c];
                         width += (to.col - from.col) * BORDER_W;
+                        width += Math.floor(((to.colOff || 0) - (from.colOff || 0)) / EMU_PER_PX);
                     } else if (to.col === from.col) {
                         width = Math.floor(((to.colOff || 0) - (from.colOff || 0)) / EMU_PER_PX);
                     }
                     if (to.row > from.row) {
                         for (let r = from.row + 1; r <= to.row; r++) height += rowHeightsPx[r];
                         height += (to.row - from.row) * BORDER_W;
+                        height += Math.floor(((to.rowOff || 0) - (from.rowOff || 0)) / EMU_PER_PX);
                     } else if (to.row === from.row) {
                         height = Math.floor(((to.rowOff || 0) - (from.rowOff || 0)) / EMU_PER_PX);
                     }
@@ -541,7 +384,9 @@ export class XlsxParser {
             };
             for (const d of drawings) {
                 const { left, top, width, height } = computeRect(d as any);
-                if (d.type === 'image') {
+                if (d.type === 'chart') {
+                    html += `<div class="xl-chart" style="position:absolute;left:${left}px;top:${top}px;width:${width}px;height:${height}px;overflow:hidden;pointer-events:auto;">${renderChart(d.chart || { type: 'unsupported', title: d.name, horizontal: false, grouping: '', legend: false, series: [] })}</div>`;
+                } else if (d.type === 'image') {
                     const b64 = d.base64;
                     const mime = ((): string => {
                         if (b64.startsWith('/9j/')) return 'image/jpeg';
@@ -664,6 +509,16 @@ export class XlsxParser {
 
             if (xml) {
                 const nDrawing = parseDrawingXml(xml, rel ?? '', media, themes);
+                for (const drawing of nDrawing) {
+                    if (!drawing.chartTarget) continue;
+                    const segments = drawing.chartTarget.startsWith('/') ? [] : drawingFiles[i].split('/').slice(0, -1);
+                    for (const segment of drawing.chartTarget.split('/')) {
+                        if (segment === '..') segments.pop();
+                        else if (segment && segment !== '.') segments.push(segment);
+                    }
+                    const chartXml = await nZip.file(segments.join('/'))?.async('string');
+                    if (chartXml) drawing.chart = parseChartXml(chartXml);
+                }
                 drawings.push({ src: relName, drawings: nDrawing});
             }
         }
@@ -692,6 +547,9 @@ export class XlsxParser {
             }
         }
         
+        for (const sheet of workbook.workSheets) for (const drawing of sheet.drawings) {
+            if (drawing.chart) resolveChartReferences(drawing.chart, workbook.workSheets);
+        }
         return workbook;
     }
 }
