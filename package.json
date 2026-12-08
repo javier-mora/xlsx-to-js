@@ -1,6 +1,6 @@
 {
   "name": "xlsx-to-js",
-  "version": "1.0.6",
+  "version": "1.1.0",
   "description": "A TypeScript-based library for parsing Excel (XLSX) with browser support",
   "type": "module",
   "main": "./dist/index.js",
