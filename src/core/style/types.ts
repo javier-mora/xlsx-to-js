@@ -83,6 +83,8 @@ export interface StyleSheet {
     borders: BorderStyleSheet[];
     /** Cell styles. */
     cells: CellStyleSheet[];
+    /** Custom number format codes indexed by numFmtId. */
+    numberFormats?: Record<number, string>;
     /** Default (Normal) font family if resolvable. */
     defaultFontName?: string;
     /** Default (Normal) font size in points if resolvable. */

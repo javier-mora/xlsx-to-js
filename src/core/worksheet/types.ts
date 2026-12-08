@@ -74,6 +74,10 @@ interface CellData {
     ref: string;
     /** Cell value. */
     value: string;
+    /** Display text using the cell's Excel number format. The value remains raw. */
+    formattedValue?: string;
+    /** Excel number format code, including custom formats. */
+    numberFormat?: string;
     /** Cell formula. */
     formula: string;
     /** Defines styles applied to the cell. */

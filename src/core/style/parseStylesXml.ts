@@ -10,6 +10,7 @@ export const parseStylesXml = (str: string, themes: Theme[]): StyleSheet => {
         fills: [],
         borders: [],
         cells: [],
+        numberFormats: {},
     };
     const xmlDoc = new DOMParser().parseFromString(str, 'text/xml');
     const styleSheetElement = getElementByName(xmlDoc, 'styleSheet');
@@ -25,6 +26,11 @@ export const parseStylesXml = (str: string, themes: Theme[]): StyleSheet => {
     const xfsArray = getElementsByName(cellXfsElement, 'xf');
     const cellStyleXfsArray = getElementsByName(cellStyleXfsElement, 'xf');
     const cellStylesArray = getElementsByName(cellStylesElement, 'cellStyle');
+    for (const format of getElementsByName(getElementByName(styleSheetElement, 'numFmts'), 'numFmt')) {
+        const id = format.getAttribute('numFmtId');
+        const code = format.getAttribute('formatCode');
+        if (id !== null && code !== null) styleSheet.numberFormats![Number(id)] = code;
+    }
 
     if (fontsArray) {
         fontsArray.forEach(x => {

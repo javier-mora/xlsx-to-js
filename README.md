@@ -75,7 +75,7 @@ Notes:
 - The generated HTML includes column letters and row numbers. It also respects merged cells and most layout details.
 
 **Supported Features**
-- **Cell Content:** strings, numbers, dates (basic serial-date -> locale string), formulas (stored, not evaluated).
+- **Cell Content:** strings, raw numeric/date serial values, formulas (stored, not evaluated). With `styles: true`, `formattedValue` provides the display text without changing `value`.
 - **Merged Cells:** respects merge ranges and renders proper `rowspan/colspan`.
 - **Styles:** font family/size, bold/italic, text color, background fill (theme, rgb), horizontal/vertical alignment, wrap, borders (most styles) when `styles: true`.
 - **Dimensions:** column widths and row heights converted to pixels with Excel-like logic; honors per-column/row overrides and hidden/collapsed.
@@ -84,13 +84,17 @@ Notes:
 - **Multiple Sheets:** render all or one at a time (`toHTMLSheet`).
 
 **Limitations**
-- **No Calc Engine:** formulas are not evaluated; cell `.formula` is exposed, `.value` is parsed text/number/date.
-- **Styles Fidelity:** border variants, distributed/justify vertical alignment, and some number formats may not fully match Excel.
+- **No Calc Engine:** formulas are not evaluated; cell `.formula` is exposed, `.value` retains the stored value and `.formattedValue` supplies formatted display text.
+- **Styles Fidelity:** border variants and distributed/justify vertical alignment may not fully match Excel. With `styles: true`, cells retain their raw `value`, `numberFormat`, and a separate `formattedValue` used by both HTML renderers. Built-in and custom percentages, currency, decimals, grouping, dates (1900/1904), times, and scientific notation are supported, including saved pivot-result cells. Fractions and complex masks fall back to the raw value; formats stored only in pivot definitions are not interpreted.
+
+Regression checks: `npm test` and `node --test tests/numberFormats.test.mjs`.
 - **Themes/Tint:** theme shade/tint handled pragmáticamente; minor color differences possible versus desktop Excel.
 - **Fonts/MDW:** column width conversion depends on runtime font metrics; small pixel drifts may occur across platforms.
 - **Drawings Coverage:** connectors, grouped shapes, rotations, and complex effects are not fully rendered.
 - **Hidden Rows/Cols:** when `skipHiddenRows: true`, hidden rows are skipped; hidden columns get width 0 but still occupy position.
 - **Print/Views:** print areas, panes freeze, page breaks and advanced view options are not applied to HTML.
+
+Regression checks: `npm test`, `node --test tests/numberFormats.test.mjs`, and `node tests/run-browser.mjs`. The browser check uses Microsoft Edge on Windows; set `BROWSER_EXE` to another Chromium executable if needed.
 
 **Supported Environments**
 - **Browsers:** modern Chromium/Firefox/Safari (ES2019+, `DOMParser`, `Canvas` for font metrics). Tested on latest Chrome/Edge/Firefox/Safari.

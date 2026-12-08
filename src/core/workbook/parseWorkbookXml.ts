@@ -7,6 +7,8 @@ export const parseWorkbookXml = (str: string): Workbook => {
     }; 
     const xmlDoc = new DOMParser().parseFromString(str, 'text/xml');
     const workbookElement = getElementByName(xmlDoc, 'workbook');
+    const date1904 = getElementByName(workbookElement, 'workbookPr')?.getAttribute('date1904');
+    workbook.date1904 = date1904 === '1' || date1904 === 'true';
     const sheetsElement = getElementByName(workbookElement, 'sheets');
     const sheetsArray = getElementsByName(sheetsElement, 'sheet');
 

@@ -172,7 +172,7 @@ export class XlsxParser {
                         }
                     }
 
-                    const display = cell?.value ?? '';
+                    const display = cell?.formattedValue ?? cell?.value ?? '';
                     html += `<td class="xl-cell"${attrs.length ? ' ' + attrs.join(' ') : ''}${inlineStyle ? ` style="${inlineStyle}"` : ''}>${escapeHtml(String(display))}</td>`;
                 }
                 html += `</tr>`;
@@ -488,7 +488,7 @@ export class XlsxParser {
                     }
                 }
 
-                const display = cell?.value ?? '';
+                const display = cell?.formattedValue ?? cell?.value ?? '';
                 html += `<td class=\"xl-cell\" data-ref=\"${ref}\"${attrs.length ? ' ' + attrs.join(' ') : ''}${inlineStyle ? ` style=\"${inlineStyle}\"` : ''}>${escapeHtml(String(display))}</td>`;
             }
             html += `</tr>`;
@@ -676,7 +676,7 @@ export class XlsxParser {
             const relFilePath = `xl/worksheets/_rels/${sheetName}.rels`;
             const rel = await nZip.file(relFilePath)?.async('string');
             if (xml) {
-                const nSheet = parseWorksheetXml(xml, rel, style, sharedStrings, drawings, options.dense ?? false, options.skipHiddenRows ?? false);
+                const nSheet = parseWorksheetXml(xml, rel, style, sharedStrings, drawings, options.dense ?? false, options.skipHiddenRows ?? false, workbook.date1904 ?? false);
                 workbook.workSheets[i].dimention = nSheet.dimention;
                 workbook.workSheets[i].columnStyles = nSheet.columnStyles;
                 workbook.workSheets[i].rowStyles = nSheet.rowStyles;

@@ -1,9 +1,10 @@
 import { DrawingFile } from "../drawing/types";
 import { StyleSheet } from "../style/types";
-import { excelSerialToJSDate, getElementByName, getElementsByName, getPositionInArray, getRangeArray, getSheetDimension } from "../utils";
+import { getElementByName, getElementsByName, getPositionInArray, getRangeArray, getSheetDimension } from "../utils";
+import { formatNumber, getNumberFormat } from "../format/formatNumber";
 import { ColStyle, WorkSheet } from "./types";
 
-export const parseWorksheetXml = (str: string, relStr: string | undefined, styleSheet: StyleSheet, sharedStrings: string[], drawingFiles: DrawingFile[], dense: boolean, skipHiddenRows: boolean): WorkSheet => {
+export const parseWorksheetXml = (str: string, relStr: string | undefined, styleSheet: StyleSheet, sharedStrings: string[], drawingFiles: DrawingFile[], dense: boolean, skipHiddenRows: boolean, date1904 = false): WorkSheet => {
     const worksheet: WorkSheet = {
         id: 0,
         name: '',
@@ -94,7 +95,7 @@ export const parseWorksheetXml = (str: string, relStr: string | undefined, style
                 const cols = getElementsByName(x, 'c');
                 cols.forEach(y => {
                     const r = y.getAttribute('r') ?? 'A'; // Row
-                    const s = +(y.getAttribute('s') ?? -1); // Style
+                    const s = +(y.getAttribute('s') ?? 0); // Default to the workbook's first cell style.
                     const t = y.getAttribute('t') ?? ''; // Type
                     const formula = getElementByName(y, 'f')?.textContent ?? '';
                     const value = t === 'inlineStr'
@@ -105,16 +106,15 @@ export const parseWorksheetXml = (str: string, relStr: string | undefined, style
                     const cellStyle = s >= 0 ? styleSheet.cells[s] : undefined;
                     const font = cellStyle ? styleSheet.fonts[cellStyle.fontId] : undefined;
                     const fill = cellStyle ? styleSheet.fills[cellStyle.fillId] : undefined;
+                    const numberFormat = cellStyle ? getNumberFormat(cellStyle.numFmtId, styleSheet.numberFormats) : undefined;
+                    const rawValue = t === 's' ? sharedStrings[+value] ?? '' : value;
+                    const numeric = t === '' || t === 'n';
 
                     worksheet.data[pos.row][pos.col] = {
                         ref: r,
-                        value: t !== 's' 
-                            ? (
-                                (value !== '' && !isNaN(+value) && cellStyle?.numFmtId === 14)
-                                    ? excelSerialToJSDate(+value).toLocaleDateString() // Date
-                                    : value // Number
-                            ) 
-                            : sharedStrings[+value],
+                        value: rawValue,
+                        numberFormat,
+                        formattedValue: numeric ? formatNumber(rawValue, numberFormat, date1904) : rawValue,
                         formula: formula,
                         style: (cellStyle && font && fill)
                             ? {
